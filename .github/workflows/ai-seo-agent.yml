@@ -12,7 +12,7 @@ permissions:
 jobs:
   seo-analysis:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -25,6 +25,7 @@ jobs:
           python3 <<'PY'
           import os
           import json
+          import time
           import urllib.request
           import urllib.error
           from html.parser import HTMLParser
@@ -35,6 +36,15 @@ jobs:
 
           if not KEY:
               raise SystemExit("ERROR: GEMINI_API_KEY secret missing")
+
+          RETRYABLE_CODES = {408, 429, 500, 502, 503, 504}
+          RETRY_DELAYS = [10, 20, 40]
+          DEADLINE = time.monotonic() + 780
+
+          class APIError(Exception):
+              def __init__(self, code, details):
+                  self.code = code
+                  super().__init__(details)
 
           def api_request(url, payload=None):
               headers = {"x-goog-api-key": KEY}
@@ -53,18 +63,51 @@ jobs:
                   method=method
               )
 
-              try:
-                  with urllib.request.urlopen(
-                      request, timeout=60
-                  ) as response:
-                      return json.load(response)
-              except urllib.error.HTTPError as error:
-                  details = error.read().decode(
-                      "utf-8", errors="replace"
+              for attempt in range(len(RETRY_DELAYS) + 1):
+                  remaining = DEADLINE - time.monotonic()
+
+                  if remaining <= 0:
+                      raise APIError(408, "Workflow time budget exhausted")
+
+                  try:
+                      with urllib.request.urlopen(
+                          request,
+                          timeout=min(45, remaining)
+                      ) as response:
+                          return json.load(response)
+
+                  except urllib.error.HTTPError as error:
+                      code = error.code
+                      details = error.read().decode(
+                          "utf-8", errors="replace"
+                      )
+
+                  except (urllib.error.URLError, TimeoutError) as error:
+                      code = 503
+                      details = str(error)
+
+                  print(
+                      f"Gemini API error: {code}",
+                      flush=True
                   )
-                  print("Gemini API error:", error.code)
-                  print(details[:2000])
-                  raise SystemExit(1)
+                  print(details[:1000], flush=True)
+
+                  if (
+                      code not in RETRYABLE_CODES
+                      or attempt >= len(RETRY_DELAYS)
+                  ):
+                      raise APIError(code, details)
+
+                  delay = RETRY_DELAYS[attempt]
+
+                  if time.monotonic() + delay >= DEADLINE:
+                      raise APIError(408, "Retry time budget exhausted")
+
+                  print(
+                      f"Retrying in {delay} seconds...",
+                      flush=True
+                  )
+                  time.sleep(delay)
 
           print("Fetching available Gemini models...", flush=True)
 
@@ -79,33 +122,40 @@ jobs:
               )
           ]
 
+          available_models = {
+              model["name"] for model in models
+          }
+
           print("Available models:", flush=True)
+
           for model in models:
               print(model["name"], flush=True)
 
           preferred_models = [
               "gemini-3.5-flash-lite",
               "gemini-3.1-flash-lite",
-              "gemini-flash-lite-latest"
+              "gemini-flash-lite-latest",
+              "gemini-2.5-flash-lite",
+              "gemini-2.5-flash",
+              "gemini-flash-latest"
           ]
 
-          selected = None
+          fallback_models = [
+              "models/" + model
+              for model in preferred_models
+              if "models/" + model in available_models
+          ]
 
-          for preferred in preferred_models:
-              for model in models:
-                  if model["name"] == "models/" + preferred:
-                      selected = model["name"]
-                      break
-              if selected:
-                  break
-
-          if not selected:
+          if not fallback_models:
               raise SystemExit(
-                  "No preferred Gemini model available. "
-                  "Check the model list above."
+                  "No compatible Gemini models available."
               )
 
-          print("Selected model:", selected, flush=True)
+          print(
+              "Model priority:",
+              fallback_models,
+              flush=True
+          )
 
           class SEOParser(HTMLParser):
               def __init__(self):
@@ -115,6 +165,7 @@ jobs:
                   self.in_title = False
                   self.headings = []
                   self.in_heading = None
+                  self.heading_text = []
 
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
@@ -124,6 +175,7 @@ jobs:
 
                   if tag in ("h1", "h2"):
                       self.in_heading = tag
+                      self.heading_text = []
 
                   if tag == "meta":
                       if attrs.get("name", "").lower() == "description":
@@ -134,20 +186,27 @@ jobs:
                       self.in_title = False
 
                   if tag == self.in_heading:
+                      text = " ".join(self.heading_text).strip()
+
+                      if text and len(self.headings) < 15:
+                          self.headings.append(
+                              tag.upper() + ": " + text
+                          )
+
                       self.in_heading = None
+                      self.heading_text = []
 
               def handle_data(self, data):
                   text = data.strip()
+
                   if not text:
                       return
 
                   if self.in_title:
                       self.title += text + " "
 
-                  if self.in_heading and len(self.headings) < 15:
-                      self.headings.append(
-                          self.in_heading.upper() + ": " + text
-                      )
+                  if self.in_heading:
+                      self.heading_text.append(text)
 
           print("Fetching website SEO data...", flush=True)
 
@@ -219,32 +278,80 @@ jobs:
               }
           }
 
+          analysis = ""
+          selected_model = None
+
           print("Running Gemini SEO analysis...", flush=True)
 
-          result = api_request(
-              API_BASE + "/" + selected + ":generateContent",
-              payload
-          )
+          for model in fallback_models:
 
-          candidates = result.get("candidates", [])
+              if time.monotonic() >= DEADLINE:
+                  break
 
-          if not candidates:
-              print(json.dumps(result, indent=2))
-              raise SystemExit("No Gemini response candidates")
+              print(
+                  f"Trying model: {model}",
+                  flush=True
+              )
 
-          parts = candidates[0].get(
-              "content", {}
-          ).get("parts", [])
+              try:
+                  result = api_request(
+                      API_BASE + "/" + model + ":generateContent",
+                      payload
+                  )
 
-          analysis = "\n".join(
-              part.get("text", "")
-              for part in parts
-              if part.get("text")
-          )
+                  candidates = result.get("candidates", [])
+
+                  if not candidates:
+                      print(
+                          "No response candidates. Trying next model.",
+                          flush=True
+                      )
+                      continue
+
+                  parts = candidates[0].get(
+                      "content", {}
+                  ).get("parts", [])
+
+                  analysis = "\n".join(
+                      part.get("text", "")
+                      for part in parts
+                      if part.get("text")
+                      and not part.get("thought", False)
+                  )
+
+                  if analysis.strip():
+                      selected_model = model
+                      print(
+                          f"Successful model: {model}",
+                          flush=True
+                      )
+                      break
+
+                  print(
+                      "Empty response. Trying next model.",
+                      flush=True
+                  )
+
+              except APIError as error:
+                  if error.code in (401, 403):
+                      raise SystemExit(
+                          "Gemini authentication or permission error."
+                      )
+
+                  print(
+                      f"Model failed: {model}",
+                      flush=True
+                  )
+                  print(
+                      "Switching to next available model...",
+                      flush=True
+                  )
 
           if not analysis.strip():
-              print(json.dumps(result, indent=2))
-              raise SystemExit("Gemini returned no text")
+              raise SystemExit(
+                  "All attempted Gemini models failed. "
+                  "Check API availability, quota and workflow logs."
+              )
 
           print("\n===== MEDICOSMO SEO REPORT =====\n")
           print(analysis)
@@ -253,6 +360,7 @@ jobs:
               "seo-report.md", "w", encoding="utf-8"
           ) as file:
               file.write("# Medicosmo AI SEO Report\n\n")
+              file.write(f"**Gemini Model:** {selected_model}\n\n")
               file.write(analysis)
               file.write("\n")
 
