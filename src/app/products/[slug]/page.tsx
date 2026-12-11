@@ -128,20 +128,33 @@ export default async function ProductSlugPage({ params }: PageProps) {
     notFound();
   }
 
-  const productJsonLd = {
+  const productUrl = `https://www.medicosmoformulations.com/products/${slug}`;
+  const absoluteImageUrl = product.img.startsWith("http")
+    ? product.img
+    : `https://www.medicosmoformulations.com${
+        product.img.startsWith("/") ? "" : "/"
+      }${product.img}`;
+
+  const serviceDescription = product.description
+    ? `${product.name} formulation with ${product.description}. Custom private-label and contract manufacturing by Medicosmo Formulations.`
+    : `Custom private-label and contract manufacturing of ${product.name} by Medicosmo Formulations.`;
+
+  const serviceJsonLd = {
     "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    description: `${product.name} formulation with ${product.description}. Custom private-label and contract manufacturing by Medicosmo Formulations.`,
-    image: [product.img],
-    brand: {
-      "@type": "Brand",
-      name: "Medicosmo Formulations",
-    },
-    manufacturer: {
+    "@type": "Service",
+    name: `${product.name} Private Label & Contract Manufacturing`,
+    serviceType: `Private Label ${product.category} Manufacturing`,
+    description: serviceDescription,
+    url: productUrl,
+    image: [absoluteImageUrl],
+    provider: {
       "@type": "Organization",
       name: "Medicosmo Formulations Private Limited",
       url: "https://www.medicosmoformulations.com/",
+    },
+    areaServed: {
+      "@type": "Country",
+      name: "India",
     },
   };
 
@@ -182,7 +195,7 @@ export default async function ProductSlugPage({ params }: PageProps) {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(productJsonLd),
+          __html: JSON.stringify(serviceJsonLd),
         }}
       />
 
