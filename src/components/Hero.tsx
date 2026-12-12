@@ -40,10 +40,6 @@ export default function HeroSection() {
         />
       </picture>
 
-      <h1 className="sr-only">
-        Private Label Cosmetics Manufacturer in India
-      </h1>
-
       {/* CTA CONTENT — pinned to bottom with consistent spacing */}
       <div className="absolute bottom-8 sm:bottom-10 md:bottom-20 lg:bottom-25 xl:bottom-10 left-0 right-0 z-20 md:-left-12 lg:left-10 xl:left-35 2xl:pl-12">
         <div className="ui-section">

@@ -1,5 +1,6 @@
 import CertificatesMarquee from "@/components/Certificates";
 import HeroSlider from "@/components/Hero";
+import HomeIntro from "@/components/HomeIntro";
 import OrderSteps from "@/components/OrderSteps";
 import OurProducts from "@/components/OurProducts";
 
@@ -15,6 +16,7 @@ export default function Home() {
   return (
     <div className="">
       <HeroSlider />
+      <HomeIntro />
       {/* <AboutUs /> */}
       <OurServicesSection />
       <OurProducts />
