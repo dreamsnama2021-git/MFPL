@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getAllProducts, slugify } from "./products/utils";
+import { getPublishedProducts, slugify } from "./products/utils";
 
 const BASE_URL = "https://www.medicosmoformulations.com";
 
@@ -58,7 +58,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     const seenUrls = new Set<string>(staticEntries.map((e) => e.url));
     const productEntries: MetadataRoute.Sitemap = [];
 
-    const products = getAllProducts();
+    const products = getPublishedProducts();
     for (const product of products) {
         const slug = product.slug || slugify(product.name);
         if (!slug) continue;

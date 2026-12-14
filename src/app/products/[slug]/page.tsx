@@ -1,9 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getAllProducts, getProductBySlug, slugify } from "../utils";
+import { notFound, permanentRedirect } from "next/navigation";
+import {
+  getPublishedProducts,
+  getPublishedProductBySlug,
+  slugify,
+} from "../utils";
 import ProductsClient from "../ProductsClient";
+
+export const dynamicParams = false;
 
 /* ===================== CATEGORY CONSTANTS ===================== */
 const CATEGORY_SLUGS = ["cosmetic", "skin-care", "hair-care"] as const;
@@ -44,8 +50,8 @@ export async function generateStaticParams() {
   // Include category slugs
   const staticSlugs = new Set<string>(CATEGORY_SLUGS);
 
-  // Include all product slugs
-  const products = getAllProducts();
+  // Include all published product slugs and aliases
+  const products = getPublishedProducts();
   products.forEach((product) => {
     staticSlugs.add(product.slug || slugify(product.name));
     if (product.aliases) {
@@ -71,14 +77,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   // Product detail metadata
-  const product = getProductBySlug(slug);
+  const match = getPublishedProductBySlug(slug);
 
-  if (!product) {
+  if (!match) {
     return {
       title: "Product Not Found",
     };
   }
 
+  const { product, canonicalSlug } = match;
   const title = `${product.name} Manufacturer in India`;
   const description = `Private label and contract manufacturing of ${product.name} for brands in India. Custom formulation, packaging and manufacturing solutions by Medicosmo Formulations.`;
 
@@ -86,7 +93,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title,
     description,
     alternates: {
-      canonical: `/products/${slug}`,
+      canonical: `/products/${canonicalSlug}`,
     },
     openGraph: {
       title,
@@ -122,11 +129,17 @@ export default async function ProductSlugPage({ params }: PageProps) {
   }
 
   /* ---------- PRODUCT DETAIL ROUTE ---------- */
-  const product = getProductBySlug(slug);
+  const match = getPublishedProductBySlug(slug);
 
-  if (!product) {
+  if (!match) {
     notFound();
   }
+
+  if (match.isAlias) {
+    permanentRedirect(`/products/${match.canonicalSlug}`);
+  }
+
+  const { product } = match;
 
   const productUrl = `https://www.medicosmoformulations.com/products/${slug}`;
   const absoluteImageUrl = product.img.startsWith("http")
@@ -183,8 +196,8 @@ export default async function ProductSlugPage({ params }: PageProps) {
     ],
   };
 
-  const allProducts = getAllProducts();
-  const relatedProducts = allProducts
+  const publishedProducts = getPublishedProducts();
+  const relatedProducts = publishedProducts
     .filter(
       (p) => p.category === product.category && p.id !== product.id
     )

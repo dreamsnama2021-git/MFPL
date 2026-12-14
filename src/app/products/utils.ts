@@ -32,6 +32,51 @@ export function slugify(text: string): string {
     .replace(/-+/g, "-");
 }
 
+export interface PublishedProductMatch {
+  product: Product;
+  canonicalSlug: string;
+  isAlias: boolean;
+}
+
+/**
+ * Returns only the curated, publicly displayed products
+ * (11 Hair Care + 16 Skin Care + 2 Cosmetics = 29 products).
+ */
+export function getPublishedProducts(): Product[] {
+  return [
+    ...hairCareProducts,
+    ...skinCareProducts,
+    ...cosmeticProducts,
+  ];
+}
+
+/**
+ * Finds a published product by its canonical slug, slugified name, or alias.
+ * Does not fall back to unpublished legacy products in data.ts.
+ */
+export function getPublishedProductBySlug(
+  slug: string
+): PublishedProductMatch | undefined {
+  if (!slug) return undefined;
+  const normalizedSlug = slug.toLowerCase().trim();
+  const published = getPublishedProducts();
+
+  for (const product of published) {
+    const canonicalSlug = product.slug || slugify(product.name);
+    if (
+      canonicalSlug === normalizedSlug ||
+      slugify(product.name) === normalizedSlug
+    ) {
+      return { product, canonicalSlug, isAlias: false };
+    }
+    if (product.aliases && product.aliases.includes(normalizedSlug)) {
+      return { product, canonicalSlug, isAlias: true };
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * Finds a product by its generated URL slug.
  * Prioritizes centralized Hair Care, Skin Care, and Cosmetic products first, then other products from data.ts.
