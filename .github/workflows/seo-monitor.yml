@@ -1,4 +1,3 @@
-
 name: Medicosmo SEO Monitor
 
 on:
@@ -17,12 +16,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Install SEO checker
         run: npm install --no-save --package-lock=false cheerio@1.0.0
@@ -30,142 +29,516 @@ jobs:
       - name: Check website SEO and links
         env:
           WEBSITE_URL: https://www.medicosmoformulations.com
+          SITEMAP_URL: https://www.medicosmoformulations.com/sitemap.xml
         run: |
           node <<'NODE'
+          const fs = require("fs");
           const cheerio = require("cheerio");
+
+          const WEBSITE_URL = process.env.WEBSITE_URL || "https://www.medicosmoformulations.com";
+          const SITEMAP_URL = process.env.SITEMAP_URL || `${WEBSITE_URL.replace(/\/+$/, "")}/sitemap.xml`;
+          const CONCURRENCY = 4;
+          const REQUEST_TIMEOUT_MS = 15000;
+          const MAX_RETRIES = 3;
+          const MAX_REDIRECTS = 5;
+          const MAX_SITEMAP_DEPTH = 5;
 
           function normalizeUrl(input, relativeTo) {
             const url = new URL(input, relativeTo);
             url.hash = "";
-            url.pathname =
-              url.pathname.replace(/\/+$/, "") || "/";
+            url.pathname = url.pathname.replace(/\/+$/, "") || "/";
             return url.href;
           }
 
-          const base = normalizeUrl(process.env.WEBSITE_URL);
-          const origin = new URL(base).origin;
+          const baseUrl = normalizeUrl(WEBSITE_URL);
+          const approvedOrigin = new URL(baseUrl).origin;
 
-          const visited = new Set();
-          const queued = new Set([base]);
-          const queue = [base];
-          const problems = [];
-          const titles = new Map();
-          const descriptions = new Map();
-          const maxPages = 30;
+          function sleep(ms) {
+            return new Promise((resolve) => setTimeout(resolve, ms));
+          }
 
-          async function checkPage(url) {
-            try {
-              const response = await fetch(url, {
-                signal: AbortSignal.timeout(10000)
-              });
-
-              if (!response.ok) {
-                problems.push(`${url}: HTTP ${response.status}`);
-                return;
-              }
-
-              const contentType =
-                response.headers.get("content-type") || "";
-
-              if (!contentType.includes("text/html")) return;
-
-              const finalUrl = normalizeUrl(response.url);
-              const html = await response.text();
-              const $ = cheerio.load(html);
-
-              const title = $("title").first().text().trim();
-              const description =
-                $('meta[name="description"]')
-                  .attr("content")?.trim();
-
-              if (!title) {
-                problems.push(`${url}: Missing title`);
-              }
-
-              if (!description) {
-                problems.push(`${url}: Missing meta description`);
-              }
-
-              if (title) {
-                if (
-                  titles.has(title) &&
-                  titles.get(title) !== finalUrl
-                ) {
-                  problems.push(
-                    `Duplicate title: ${url} and ${titles.get(title)}`
-                  );
-                } else {
-                  titles.set(title, finalUrl);
-                }
-              }
-
-              if (description) {
-                if (
-                  descriptions.has(description) &&
-                  descriptions.get(description) !== finalUrl
-                ) {
-                  problems.push(
-                    `Duplicate description: ${url} and ${descriptions.get(description)}`
-                  );
-                } else {
-                  descriptions.set(description, finalUrl);
-                }
-              }
-
-              $("a[href]").each((_, element) => {
-                const href = $(element).attr("href");
-                if (!href) return;
-
-                try {
-                  const link = normalizeUrl(href, finalUrl);
-                  const parsed = new URL(link);
-
-                  if (
-                    parsed.origin === origin &&
-                    ["http:", "https:"].includes(parsed.protocol) &&
-                    !visited.has(link) &&
-                    !queued.has(link)
-                  ) {
-                    queue.push(link);
-                    queued.add(link);
-                  }
-                } catch {}
-              });
-
-              console.log(`Checked: ${url}`);
-            } catch (error) {
-              problems.push(`${url}: ${error.message}`);
+          function parseRetryAfter(headerValue) {
+            if (!headerValue) return null;
+            const seconds = Number(headerValue);
+            if (!Number.isNaN(seconds) && seconds >= 0) {
+              return Math.min(seconds * 1000, 30000);
             }
+            const dateMs = Date.parse(headerValue);
+            if (!Number.isNaN(dateMs)) {
+              const delta = dateMs - Date.now();
+              return delta > 0 ? Math.min(delta, 30000) : 0;
+            }
+            return null;
+          }
+
+          async function fetchWithRetry(targetUrl, options = {}) {
+            let lastError = null;
+            for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+              try {
+                const response = await fetch(targetUrl, {
+                  ...options,
+                  headers: {
+                    "User-Agent": "MedicosmoSEOMonitor/2.0",
+                    ...(options.headers || {}),
+                  },
+                  signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+                });
+
+                const shouldRetry = response.status === 429 || (response.status >= 500 && response.status < 600);
+                if (shouldRetry && attempt < MAX_RETRIES) {
+                  const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+                  const backoffMs = retryAfterMs !== null
+                    ? retryAfterMs
+                    : Math.min(1000 * (2 ** attempt) + Math.floor(Math.random() * 300), 15000);
+                  await response.body?.cancel().catch(() => {});
+                  await sleep(backoffMs);
+                  continue;
+                }
+
+                return response;
+              } catch (error) {
+                lastError = error;
+                if (attempt < MAX_RETRIES) {
+                  const backoffMs = Math.min(1000 * (2 ** attempt) + Math.floor(Math.random() * 300), 15000);
+                  await sleep(backoffMs);
+                  continue;
+                }
+              }
+            }
+            throw lastError || new Error(`Failed to fetch ${targetUrl}`);
+          }
+
+          async function fetchFollowRedirects(startUrl) {
+            let currentUrl = startUrl;
+            const redirectChain = [];
+
+            for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+              const response = await fetchWithRetry(currentUrl, { redirect: "manual" });
+
+              if (response.status >= 300 && response.status < 400) {
+                const location = response.headers.get("location");
+                await response.body?.cancel().catch(() => {});
+                if (!location) {
+                  return { response, finalUrl: currentUrl, redirectChain };
+                }
+                const nextUrl = new URL(location, currentUrl).href;
+                redirectChain.push({ from: currentUrl, to: nextUrl, status: response.status });
+                currentUrl = nextUrl;
+                continue;
+              }
+
+              return { response, finalUrl: currentUrl, redirectChain };
+            }
+
+            throw new Error(`Exceeded maximum redirects (${MAX_REDIRECTS}) starting at ${startUrl}`);
+          }
+
+          async function fetchSitemapUrls(sitemapUrl, visitedSitemaps = new Set(), depth = 0) {
+            if (depth > MAX_SITEMAP_DEPTH) {
+              throw new Error(`Sitemap index nesting exceeded max depth (${MAX_SITEMAP_DEPTH})`);
+            }
+
+            const normalizedSitemap = normalizeUrl(sitemapUrl);
+            if (visitedSitemaps.has(normalizedSitemap)) {
+              return [];
+            }
+            visitedSitemaps.add(normalizedSitemap);
+
+            const { response } = await fetchFollowRedirects(sitemapUrl);
+            if (!response.ok) {
+              throw new Error(`Failed to fetch sitemap ${sitemapUrl}: HTTP ${response.status}`);
+            }
+
+            const xml = await response.text();
+            if (!xml || !xml.trim()) {
+              throw new Error(`Empty sitemap response from ${sitemapUrl}`);
+            }
+
+            const $ = cheerio.load(xml, { xmlMode: true });
+            const childSitemaps = [];
+            $("sitemapindex > sitemap > loc").each((_, el) => {
+              const loc = $(el).text().trim();
+              if (loc) childSitemaps.push(loc);
+            });
+
+            if (childSitemaps.length > 0) {
+              const nestedUrls = [];
+              for (const child of childSitemaps) {
+                const childOrigin = new URL(child).origin;
+                if (childOrigin !== approvedOrigin) {
+                  throw new Error(`Disallowed external child sitemap origin: ${child}`);
+                }
+                const urls = await fetchSitemapUrls(child, visitedSitemaps, depth + 1);
+                nestedUrls.push(...urls);
+              }
+              return nestedUrls;
+            }
+
+            const pageUrls = [];
+            $("urlset > url > loc").each((_, el) => {
+              const loc = $(el).text().trim();
+              if (loc) pageUrls.push(loc);
+            });
+
+            if (pageUrls.length === 0) {
+              throw new Error(`No <url><loc> entries found in sitemap ${sitemapUrl}`);
+            }
+
+            return pageUrls;
+          }
+
+          async function runWithConcurrency(items, limit, worker) {
+            let index = 0;
+            const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+              while (index < items.length) {
+                const currentIndex = index++;
+                await worker(items[currentIndex], currentIndex);
+              }
+            });
+            await Promise.all(workers);
           }
 
           async function main() {
-            while (queue.length && visited.size < maxPages) {
-              const url = queue.shift();
+            const criticalErrors = [];
+            const warnings = [];
 
-              if (visited.has(url)) continue;
+            const stats = {
+              totalSitemapUrlsDiscovered: 0,
+              uniqueSitemapUrls: 0,
+              pagesAttempted: 0,
+              pagesSucceeded: 0,
+              sitemapErrors: [],
+              failedPages: [],
+              totalInternalLinksChecked: 0,
+              brokenLinks: [],
+              missingTitles: [],
+              duplicateTitles: [],
+              missingDescriptions: [],
+              duplicateDescriptions: [],
+              missingH1: [],
+              multipleH1: [],
+              missingCanonicals: [],
+              invalidCanonicals: [],
+              canonicalMismatches: [],
+              unexpectedNoindex: [],
+              unexpectedRedirects: [],
+              nonHtmlResponses: [],
+            };
 
-              visited.add(url);
-              await checkPage(url);
+            let rawSitemapUrls = [];
+            try {
+              rawSitemapUrls = await fetchSitemapUrls(SITEMAP_URL);
+            } catch (error) {
+              const msg = `Sitemap retrieval/parsing failed: ${error.message}`;
+              stats.sitemapErrors.push(msg);
+              criticalErrors.push(msg);
+              await writeReports(stats, criticalErrors, warnings);
+              process.exitCode = 1;
+              return;
             }
 
-            console.log(`Pages checked: ${visited.size}`);
-            console.log(`Issues found: ${problems.length}`);
+            stats.totalSitemapUrlsDiscovered = rawSitemapUrls.length;
 
-            if (problems.length) {
-              console.log("\nSEO issues:");
-              problems.forEach(issue =>
-                console.log(`- ${issue}`)
-              );
+            const uniqueUrlSet = new Set();
+            for (const rawUrl of rawSitemapUrls) {
+              try {
+                const parsed = new URL(rawUrl);
+                if (parsed.origin !== approvedOrigin || !["http:", "https:"].includes(parsed.protocol)) {
+                  warnings.push(`Skipped non-approved sitemap URL: ${rawUrl}`);
+                  continue;
+                }
+                uniqueUrlSet.add(normalizeUrl(rawUrl));
+              } catch {
+                criticalErrors.push(`Invalid URL in sitemap: ${rawUrl}`);
+              }
+            }
+
+            const sitemapUrls = Array.from(uniqueUrlSet);
+            stats.uniqueSitemapUrls = sitemapUrls.length;
+
+            if (sitemapUrls.length === 0) {
+              criticalErrors.push("Sitemap yielded 0 valid internal URLs.");
+              await writeReports(stats, criticalErrors, warnings);
+              process.exitCode = 1;
+              return;
+            }
+
+            const checkedResults = new Map();
+            const titles = new Map();
+            const descriptions = new Map();
+            const discoveredLinks = new Map();
+
+            await runWithConcurrency(sitemapUrls, CONCURRENCY, async (url) => {
+              stats.pagesAttempted++;
+              try {
+                const { response, finalUrl: rawFinalUrl, redirectChain } = await fetchFollowRedirects(url);
+                const finalUrl = normalizeUrl(rawFinalUrl);
+
+                checkedResults.set(url, { status: response.status, ok: response.ok });
+                checkedResults.set(finalUrl, { status: response.status, ok: response.ok });
+
+                if (!response.ok) {
+                  await response.body?.cancel().catch(() => {});
+                  const msg = `${url}: HTTP ${response.status}`;
+                  stats.failedPages.push(msg);
+                  criticalErrors.push(msg);
+                  return;
+                }
+
+                if (redirectChain.length > 0 && finalUrl !== url) {
+                  const msg = `${url} -> ${finalUrl} (${redirectChain.map((r) => r.status).join(" -> ")})`;
+                  stats.unexpectedRedirects.push(msg);
+                  warnings.push(`Unexpected redirect on sitemap URL: ${msg}`);
+                }
+
+                const contentType = (response.headers.get("content-type") || "").toLowerCase();
+                if (!contentType.includes("text/html")) {
+                  await response.body?.cancel().catch(() => {});
+                  const msg = `${url}: Non-HTML response (${contentType || "unknown"})`;
+                  stats.nonHtmlResponses.push(msg);
+                  stats.failedPages.push(msg);
+                  criticalErrors.push(msg);
+                  return;
+                }
+
+                const xRobotsTag = (response.headers.get("x-robots-tag") || "").toLowerCase();
+                if (/\bnoindex\b/.test(xRobotsTag)) {
+                  const msg = `${url}: X-Robots-Tag contains noindex (${xRobotsTag})`;
+                  stats.unexpectedNoindex.push(msg);
+                  criticalErrors.push(msg);
+                }
+
+                const html = await response.text();
+                const $ = cheerio.load(html);
+
+                // Robots meta check
+                $('meta[name="robots"], meta[name="googlebot"]').each((_, el) => {
+                  const content = ($(el).attr("content") || "").toLowerCase();
+                  if (/\bnoindex\b/.test(content)) {
+                    const msg = `${url}: Meta ${$(el).attr("name")} contains noindex (${content})`;
+                    stats.unexpectedNoindex.push(msg);
+                    criticalErrors.push(msg);
+                  }
+                });
+
+                // Title check
+                const title = $("title").first().text().trim();
+                if (!title) {
+                  stats.missingTitles.push(url);
+                  criticalErrors.push(`${url}: Missing title`);
+                } else if (titles.has(title) && titles.get(title) !== finalUrl) {
+                  const msg = `${url} and ${titles.get(title)} ("${title}")`;
+                  stats.duplicateTitles.push(msg);
+                  criticalErrors.push(`Duplicate title: ${msg}`);
+                } else {
+                  titles.set(title, finalUrl);
+                }
+
+                // Meta description check
+                const description = $('meta[name="description"]').attr("content")?.trim() || "";
+                if (!description) {
+                  stats.missingDescriptions.push(url);
+                  criticalErrors.push(`${url}: Missing meta description`);
+                } else if (descriptions.has(description) && descriptions.get(description) !== finalUrl) {
+                  const msg = `${url} and ${descriptions.get(description)}`;
+                  stats.duplicateDescriptions.push(msg);
+                  criticalErrors.push(`Duplicate description: ${msg}`);
+                } else {
+                  descriptions.set(description, finalUrl);
+                }
+
+                // H1 check
+                const h1Count = $("h1").length;
+                if (h1Count === 0) {
+                  stats.missingH1.push(url);
+                  criticalErrors.push(`${url}: Missing H1 heading`);
+                } else if (h1Count > 1) {
+                  const msg = `${url}: Multiple H1 headings (${h1Count})`;
+                  stats.multipleH1.push(msg);
+                  warnings.push(msg);
+                }
+
+                // Canonical check
+                const canonicalEls = $('link[rel="canonical"]');
+                if (canonicalEls.length === 0) {
+                  stats.missingCanonicals.push(url);
+                  criticalErrors.push(`${url}: Missing canonical tag`);
+                } else {
+                  if (canonicalEls.length > 1) {
+                    const msg = `${url}: Multiple canonical tags (${canonicalEls.length})`;
+                    stats.canonicalMismatches.push(msg);
+                    warnings.push(msg);
+                  }
+
+                  const canonicalHref = (canonicalEls.first().attr("href") || "").trim();
+                  if (!canonicalHref) {
+                    const msg = `${url}: Empty canonical href`;
+                    stats.invalidCanonicals.push(msg);
+                    criticalErrors.push(msg);
+                  } else {
+                    try {
+                      const parsedCanonical = new URL(canonicalHref, finalUrl);
+                      if (!["http:", "https:"].includes(parsedCanonical.protocol)) {
+                        const msg = `${url}: Invalid canonical protocol (${canonicalHref})`;
+                        stats.invalidCanonicals.push(msg);
+                        criticalErrors.push(msg);
+                      } else {
+                        const normalizedCanonical = normalizeUrl(parsedCanonical.href);
+                        if (parsedCanonical.origin !== approvedOrigin) {
+                          const msg = `${url}: Cross-origin canonical (${normalizedCanonical})`;
+                          stats.canonicalMismatches.push(msg);
+                          criticalErrors.push(msg);
+                        } else if (normalizedCanonical !== finalUrl) {
+                          const msg = `${url}: Canonical is ${normalizedCanonical} (expected ${finalUrl})`;
+                          stats.canonicalMismatches.push(msg);
+                          warnings.push(msg);
+                        }
+                      }
+                    } catch {
+                      const msg = `${url}: Invalid canonical URL (${canonicalHref})`;
+                      stats.invalidCanonicals.push(msg);
+                      criticalErrors.push(msg);
+                    }
+                  }
+                }
+
+                // Internal link discovery
+                $("a[href]").each((_, element) => {
+                  const href = ($(element).attr("href") || "").trim();
+                  if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:") || href.startsWith("javascript:")) {
+                    return;
+                  }
+                  try {
+                    const linkUrl = normalizeUrl(href, finalUrl);
+                    const parsed = new URL(linkUrl);
+                    if (parsed.origin === approvedOrigin && ["http:", "https:"].includes(parsed.protocol)) {
+                      if (!discoveredLinks.has(linkUrl)) {
+                        discoveredLinks.set(linkUrl, new Set());
+                      }
+                      discoveredLinks.get(linkUrl).add(url);
+                    }
+                  } catch {
+                    // Ignore unparseable href attributes
+                  }
+                });
+
+                stats.pagesSucceeded++;
+              } catch (error) {
+                const msg = `${url}: ${error.message}`;
+                stats.failedPages.push(msg);
+                criticalErrors.push(msg);
+              }
+            });
+
+            // Check internal links (reusing already-fetched sitemap results)
+            const internalLinks = Array.from(discoveredLinks.keys());
+            stats.totalInternalLinksChecked = internalLinks.length;
+
+            const unvisitedLinks = internalLinks.filter((linkUrl) => !checkedResults.has(linkUrl));
+
+            for (const linkUrl of internalLinks) {
+              const cached = checkedResults.get(linkUrl);
+              if (cached && !cached.ok) {
+                const sources = Array.from(discoveredLinks.get(linkUrl)).slice(0, 3).join(", ");
+                const msg = `${linkUrl} (HTTP ${cached.status}) — linked from: ${sources}`;
+                stats.brokenLinks.push(msg);
+                criticalErrors.push(`Broken internal link: ${msg}`);
+              }
+            }
+
+            await runWithConcurrency(unvisitedLinks, CONCURRENCY, async (linkUrl) => {
+              const sources = Array.from(discoveredLinks.get(linkUrl)).slice(0, 3).join(", ");
+              try {
+                const { response } = await fetchFollowRedirects(linkUrl);
+                await response.body?.cancel().catch(() => {});
+                checkedResults.set(linkUrl, { status: response.status, ok: response.ok });
+
+                if (!response.ok) {
+                  const msg = `${linkUrl} (HTTP ${response.status}) — linked from: ${sources}`;
+                  stats.brokenLinks.push(msg);
+                  criticalErrors.push(`Broken internal link: ${msg}`);
+                }
+              } catch (error) {
+                const msg = `${linkUrl} (${error.message}) — linked from: ${sources}`;
+                stats.brokenLinks.push(msg);
+                criticalErrors.push(`Broken internal link: ${msg}`);
+              }
+            });
+
+            await writeReports(stats, criticalErrors, warnings);
+
+            if (criticalErrors.length > 0) {
               process.exitCode = 1;
             }
           }
 
-          main().catch(error => {
+          function formatSection(title, items, limit = 25) {
+            if (!items || items.length === 0) return "";
+            const shown = items.slice(0, limit).map((item) => `- ${item}`).join("\n");
+            const remaining = items.length > limit ? `\n- ...and ${items.length - limit} more` : "";
+            return `\n### ${title} (${items.length})\n${shown}${remaining}\n`;
+          }
+
+          async function writeReports(stats, criticalErrors, warnings) {
+            const summaryLines = [
+              "## Medicosmo SEO Monitor Report",
+              "",
+              "| Metric | Count |",
+              "| :--- | ---: |",
+              `| Total sitemap URLs discovered | ${stats.totalSitemapUrlsDiscovered} |`,
+              `| Total unique internal URLs | ${stats.uniqueSitemapUrls} |`,
+              `| Pages attempted | ${stats.pagesAttempted} |`,
+              `| Pages successfully checked | ${stats.pagesSucceeded} |`,
+              `| Failed or unchecked pages | ${stats.failedPages.length} |`,
+              `| Total internal links checked | ${stats.totalInternalLinksChecked} |`,
+              `| Broken links | ${stats.brokenLinks.length} |`,
+              `| Missing titles | ${stats.missingTitles.length} |`,
+              `| Duplicate titles | ${stats.duplicateTitles.length} |`,
+              `| Missing meta descriptions | ${stats.missingDescriptions.length} |`,
+              `| Duplicate meta descriptions | ${stats.duplicateDescriptions.length} |`,
+              `| Missing H1 headings | ${stats.missingH1.length} |`,
+              `| Multiple H1 headings (warnings) | ${stats.multipleH1.length} |`,
+              `| Missing canonical tags | ${stats.missingCanonicals.length} |`,
+              `| Invalid canonical URLs | ${stats.invalidCanonicals.length} |`,
+              `| Canonical mismatches / multiple canonicals (warnings) | ${stats.canonicalMismatches.length} |`,
+              `| Unexpected noindex directives | ${stats.unexpectedNoindex.length} |`,
+              `| Unexpected redirects (warnings) | ${stats.unexpectedRedirects.length} |`,
+              `| Non-HTML responses | ${stats.nonHtmlResponses.length} |`,
+              `| **Total Critical Errors** | **${criticalErrors.length}** |`,
+              `| **Total Informational Warnings** | **${warnings.length}** |`,
+              "",
+              formatSection("Sitemap Retrieval / Parsing Errors", stats.sitemapErrors),
+              formatSection("Failed or Unchecked Pages", stats.failedPages),
+              formatSection("Broken Internal Links", stats.brokenLinks),
+              formatSection("Missing Titles", stats.missingTitles),
+              formatSection("Duplicate Titles", stats.duplicateTitles),
+              formatSection("Missing Meta Descriptions", stats.missingDescriptions),
+              formatSection("Duplicate Meta Descriptions", stats.duplicateDescriptions),
+              formatSection("Missing H1 Headings", stats.missingH1),
+              formatSection("Missing Canonical Tags", stats.missingCanonicals),
+              formatSection("Invalid Canonical URLs", stats.invalidCanonicals),
+              formatSection("Unexpected Noindex Directives", stats.unexpectedNoindex),
+              formatSection("Non-HTML Responses", stats.nonHtmlResponses),
+              formatSection("Warnings: Multiple H1 Headings", stats.multipleH1),
+              formatSection("Warnings: Canonical Mismatches", stats.canonicalMismatches),
+              formatSection("Warnings: Unexpected Redirects", stats.unexpectedRedirects),
+            ].filter((line) => line !== "");
+
+            const markdown = summaryLines.join("\n") + "\n";
+            console.log(markdown);
+
+            fs.writeFileSync("seo-audit-summary.md", markdown, "utf8");
+
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown, "utf8");
+            }
+          }
+
+          main().catch((error) => {
             console.error(error);
             process.exitCode = 1;
           });
           NODE
-
 
       - name: Create or update SEO issue
         if: failure()
@@ -182,10 +555,17 @@ jobs:
             --jq ".[] | select(.title == \"$TITLE\") | .number" \
             | head -n 1)
 
+          SUMMARY=""
+          if [ -f seo-audit-summary.md ]; then
+            SUMMARY=$(head -c 50000 seo-audit-summary.md)
+          fi
+
           BODY="SEO monitoring failed.
 
           Workflow: $GITHUB_WORKFLOW
-          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          $SUMMARY"
 
           if [ -z "$EXISTING" ]; then
             gh issue create \
@@ -195,4 +575,3 @@ jobs:
             gh issue comment "$EXISTING" \
               --body "$BODY"
           fi
-
