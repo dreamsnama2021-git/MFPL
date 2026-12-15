@@ -2,6 +2,7 @@ import CertificatesMarquee from "@/components/Certificates";
 import HeroSlider from "@/components/Hero";
 import HomeIntro from "@/components/HomeIntro";
 import OrderSteps from "@/components/OrderSteps";
+import OurClients from "@/components/OurClients";
 import OurProducts from "@/components/OurProducts";
 
 import ConsultationSection from "@/components/Form";
@@ -23,6 +24,7 @@ export default function Home() {
       <OrderSteps />
       <OurProcess />
       <CertificatesMarquee />
+      <OurClients />
       {/* <StatsTestimonialSection /> */}
       <ConsultationSection />
       {/* <OurBlogs /> */}

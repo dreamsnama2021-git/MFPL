@@ -144,9 +144,8 @@ export default async function ProductSlugPage({ params }: PageProps) {
   const productUrl = `https://www.medicosmoformulations.com/products/${slug}`;
   const absoluteImageUrl = product.img.startsWith("http")
     ? product.img
-    : `https://www.medicosmoformulations.com${
-        product.img.startsWith("/") ? "" : "/"
-      }${product.img}`;
+    : `https://www.medicosmoformulations.com${product.img.startsWith("/") ? "" : "/"
+    }${product.img}`;
 
   const serviceDescription = product.description
     ? `${product.name} formulation with ${product.description}. Custom private-label and contract manufacturing by Medicosmo Formulations.`
