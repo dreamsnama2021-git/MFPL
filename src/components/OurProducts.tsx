@@ -94,10 +94,10 @@ export default function OurProducts() {
   };
 
   return (
-    <section className="ui-section h-auto xl:h-[57vh]">
+    <section className="ui-section">
       <div className="ui-container">
         {/* ================= HEADER ================= */}
-        <div className="text-center -mt-2 mb-4 lg:mb-6">
+        <div className="text-center mb-8 lg:mb-10">
           <h2 className="ui-h1 lg:ui-h2">
             Our <span style={{ color: "var(--clr-primary)" }}>Products</span>
           </h2>
@@ -112,9 +112,9 @@ export default function OurProducts() {
           className="
             flex overflow-x-auto scroll-smooth
             snap-x snap-mandatory
-            gap-8 pb-6
+            gap-8 pt-5 pb-6 sm:pt-2 sm:pb-4
             sm:grid sm:grid-cols-2 md:grid-cols-3
-            sm:gap-6 md:gap-8
+            sm:gap-x-6 sm:gap-y-10 md:gap-8
             sm:overflow-visible
             place-items-center
           "
@@ -132,8 +132,7 @@ export default function OurProducts() {
                 data-slide
                 className="
                   relative flex flex-col items-center
-                  w-[200px] md:w-[220px] lg:w-[260px] 
-                  lg:h-[360px]
+                  w-[200px] md:w-[220px] lg:w-[260px]
                   transition-all duration-300
                   group-hover:-translate-y-2
                 "
