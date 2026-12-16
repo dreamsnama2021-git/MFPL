@@ -139,7 +139,7 @@ export default async function ProductSlugPage({ params }: PageProps) {
     permanentRedirect(`/products/${match.canonicalSlug}`);
   }
 
-  const { product } = match;
+  const { product, canonicalSlug } = match;
 
   const productUrl = `https://www.medicosmoformulations.com/products/${slug}`;
   const absoluteImageUrl = product.img.startsWith("http")
@@ -291,7 +291,7 @@ export default async function ProductSlugPage({ params }: PageProps) {
               {/* CTA Action Buttons */}
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
                 <Link
-                  href="/contact-us"
+                  href={`/contact-us?product=${canonicalSlug}`}
                   className="inline-flex items-center justify-center gap-2 bg-[#83A33C] hover:bg-[#729032] text-white px-8 py-3.5 rounded-full text-base font-semibold shadow-lg hover:shadow-xl hover:scale-105 transition duration-300 text-center"
                 >
                   Get a Quote →
