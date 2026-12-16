@@ -1,103 +1,65 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { LeafIcon } from "@phosphor-icons/react/dist/ssr";
 
-/* ================= PRODUCTS WITH CATEGORY ================= */
-const products = [
-  {
-    title: "Cosmetic\nProducts",
-    image: "/ourproducts1.png",
-    category: "cosmetic",
-  },
+interface ProductCategoryCard {
+  title: string;
+  href: string;
+  image: string;
+  alt: string;
+  width: number;
+  height: number;
+}
+
+const categories: ProductCategoryCard[] = [
   {
     title: "Skincare\nProducts",
-    image: "/ourproducts2.png",
-    category: "skin-care",
+    href: "/products/skin-care",
+    image: "/Skincare Collection.png",
+    alt: "Skincare Products - Medicosmo Private Label Formulations",
+    width: 1536,
+    height: 1024,
   },
   {
     title: "Haircare\nProducts",
-    image: "/ourproducts3.png",
-    category: "hair-care",
+    href: "/products/hair-care",
+    image: "/Haircare Collection.png",
+    alt: "Haircare Products - Medicosmo Private Label Formulations",
+    width: 1254,
+    height: 1254,
+  },
+  {
+    title: "Body & Face\nCleanser",
+    href: "/products/body-and-face-cleanser",
+    image: "/body and face.png",
+    alt: "Body & Face Cleanser - Medicosmo Private Label Formulations",
+    width: 1254,
+    height: 1254,
+  },
+  {
+    title: "Men's\nGrooming",
+    href: "/products/mens-grooming-products",
+    image: "/mens_gromming.png",
+    alt: "Men's Grooming - Medicosmo Private Label Formulations",
+    width: 1254,
+    height: 1254,
+  },
+  {
+    title: "Baby Care\nProducts",
+    href: "/products/baby-care-products",
+    image: "/Baby Care.png",
+    alt: "Baby Care Products - Medicosmo Private Label Formulations",
+    width: 1254,
+    height: 1254,
   },
 ];
 
 export default function OurProducts() {
-  const sliderRef = useRef<HTMLDivElement | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  /* ================= CENTER FIRST SLIDE (MOBILE) ================= */
-  useEffect(() => {
-    const slider = sliderRef.current;
-    if (!slider || window.innerWidth >= 640) return;
-
-    requestAnimationFrame(() => {
-      slider.scrollTo({ left: 0, behavior: "instant" as ScrollBehavior });
-    });
-  }, []);
-
-  /* ================= AUTO SLIDE (MOBILE ONLY) ================= */
-  useEffect(() => {
-    if (window.innerWidth >= 640) return;
-
-    const slider = sliderRef.current;
-    if (!slider) return;
-
-    let index = 0;
-    const cardWidth =
-      slider.querySelector<HTMLElement>("[data-slide]")?.clientWidth || 0;
-
-    const interval = setInterval(() => {
-      index = (index + 1) % products.length;
-      setActiveIndex(index);
-      slider.scrollTo({
-        left: index * cardWidth,
-        behavior: "smooth",
-      });
-    }, 3000);
-
-    const stop = () => clearInterval(interval);
-    slider.addEventListener("touchstart", stop, { once: true });
-
-    return () => clearInterval(interval);
-  }, []);
-
-  /* ================= SYNC DOTS ================= */
-  useEffect(() => {
-    const slider = sliderRef.current;
-    if (!slider) return;
-
-    const onScroll = () => {
-      const cardWidth =
-        slider.querySelector<HTMLElement>("[data-slide]")?.clientWidth || 1;
-      const index = Math.round(slider.scrollLeft / cardWidth);
-      setActiveIndex(index);
-    };
-
-    slider.addEventListener("scroll", onScroll);
-    return () => slider.removeEventListener("scroll", onScroll);
-  }, []);
-
-  const goTo = (index: number) => {
-    const slider = sliderRef.current;
-    if (!slider) return;
-
-    const cardWidth =
-      slider.querySelector<HTMLElement>("[data-slide]")?.clientWidth || 0;
-
-    setActiveIndex(index);
-    slider.scrollTo({
-      left: index * cardWidth,
-      behavior: "smooth",
-    });
-  };
-
   return (
-    <section className="ui-section">
-      <div className="ui-container">
+    <section className="bg-white py-10 sm:py-12 lg:py-16 overflow-x-hidden">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* ================= HEADER ================= */}
-        <div className="text-center mb-8 lg:mb-10">
+        <div className="text-center mb-8 sm:mb-10 lg:mb-12">
           <h2 className="ui-h1 lg:ui-h2">
             Our <span style={{ color: "var(--clr-primary)" }}>Products</span>
           </h2>
@@ -106,95 +68,58 @@ export default function OurProducts() {
           </p>
         </div>
 
-        {/* ================= SLIDER ================= */}
-        <div
-          ref={sliderRef}
-          className="
-            flex overflow-x-auto scroll-smooth
-            snap-x snap-mandatory
-            gap-8 pt-5 pb-6 sm:pt-2 sm:pb-4
-            sm:grid sm:grid-cols-2 md:grid-cols-3
-            sm:gap-x-6 sm:gap-y-10 md:gap-8
-            sm:overflow-visible
-            place-items-center
-          "
-        >
-          {/* LEFT SPACER (MOBILE) */}
-          <div className="min-w-[7.5%] sm:hidden" />
+        {/* ================= 5-CATEGORY GRID =================
+            - Mobile (< md): 2 per row, 5th category centered
+            - Tablet (md): 3 in row 1, 2 centered in row 2
+            - Desktop (lg+): all 5 in a single horizontal row */}
+        <div className="grid grid-cols-2 md:grid-cols-6 lg:grid-cols-5 gap-x-4 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:gap-6 items-end">
+          {categories.map((item, index) => {
+            const isFourthOnTablet = index === 3;
+            const isLastOnMobile = index === categories.length - 1;
 
-          {products.map((item, i) => (
-            <Link
-              key={i}
-              href={`/products/${item.category}`}
-              className="group flex justify-center min-w-[85%] snap-center sm:min-w-0 cursor-pointer"
-            >
-              <div
-                data-slide
-                className="
-                  relative flex flex-col items-center
-                  w-[200px] md:w-[220px] lg:w-[260px]
-                  transition-all duration-300
-                  group-hover:-translate-y-2
-                "
+            const gridClasses = [
+              isLastOnMobile
+                ? "col-span-2 md:col-span-2 lg:col-span-1 justify-self-center md:justify-self-stretch w-[calc(50%-0.5rem)] md:w-full"
+                : "col-span-1 md:col-span-2 lg:col-span-1 w-full",
+              isFourthOnTablet ? "md:col-start-2 lg:col-start-auto" : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-label={item.title.replace("\n", " ")}
+                className={`${gridClasses} group flex flex-col items-center cursor-pointer rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#53945B] focus-visible:ring-offset-4`}
               >
-                {/* IMAGE */}
-                <div
-                  className="
-                    relative z-10
-                    w-[180px] h-[140px]
-                    md:w-[200px] md:h-[180px]
-                    lg:w-[220px] lg:h-[220px]
-                    scale-125 mb-3
-                    transition-transform duration-300
-                    group-hover:scale-135
-                  "
-                >
+                {/* PRODUCT IMAGE CONTAINER */}
+                <div className="relative z-10 w-full max-w-[165px] sm:max-w-[190px] lg:max-w-[205px] h-[140px] sm:h-[165px] lg:h-[185px] flex items-end justify-center">
                   <Image
                     src={item.image}
-                    alt={item.title.replace("\n", " ")}
-                    fill
-                    sizes="(max-width: 768px) 180px, (max-width: 1024px) 200px, 220px"
-                    className="object-contain"
+                    alt={item.alt}
+                    width={item.width}
+                    height={item.height}
+                    sizes="(max-width: 640px) 165px, (max-width: 1024px) 190px, 205px"
+                    className="max-h-full w-auto max-w-full object-contain object-bottom transition-transform duration-300 group-hover:-translate-y-1.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
                   />
                 </div>
 
-                {/* TITLE BADGE */}
-                <div
-                  className="
-                    ui-badge-2
-                    w-[180px] h-[90px]
-                    md:w-[200px] md:h-[100px]
-                    lg:w-[240px] lg:h-[120px]
-                    rounded-b-full
-                    flex items-center justify-center
-                    text-center text-white
-                    text-sm md:text-base lg:text-lg
-                    whitespace-pre-line
-                    transition-all duration-300
-                    group-hover:shadow-[0_0_0_3px_rgba(131,163,60,0.25)]
-                  "
-                >
-                  {item.title}
+                {/* SEMICIRCULAR GREEN PLATFORM */}
+                <div className="ui-badge-2 w-full max-w-[175px] sm:max-w-[200px] lg:max-w-[215px] h-[92px] sm:h-[104px] lg:h-[112px] rounded-b-full flex flex-col items-center justify-center px-3 pt-2 pb-4 text-center text-white shadow-[0_16px_32px_rgba(83,148,91,0.32)] group-hover:shadow-[0_22px_40px_rgba(83,148,91,0.48)] transition-all duration-300 motion-reduce:transition-none">
+                  <span className="text-[13px] sm:text-[14.5px] lg:text-[15.5px] font-semibold leading-tight whitespace-pre-line">
+                    {item.title}
+                  </span>
+                  <LeafIcon
+                    size={16}
+                    weight="fill"
+                    className="mt-1.5 text-white/90 shrink-0"
+                    aria-hidden="true"
+                  />
                 </div>
-              </div>
-            </Link>
-          ))}
-
-          {/* RIGHT SPACER (MOBILE) */}
-          <div className="min-w-[7.5%] sm:hidden" />
-        </div>
-
-        {/* ================= DOTS (MOBILE) ================= */}
-        <div className="flex justify-center gap-2 mt-4 sm:hidden">
-          {products.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => goTo(i)}
-              className={`h-2.5 rounded-full transition-all ${
-                activeIndex === i ? "w-6 bg-[#83A33C]" : "w-2.5 bg-[#C7D9CC]"
-              }`}
-            />
-          ))}
+              </Link>
+            );
+          })}
         </div>
       </div>
     </section>
