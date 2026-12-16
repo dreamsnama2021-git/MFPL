@@ -24,12 +24,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
             priority: 0.9,
         },
         {
-            url: `${BASE_URL}/products/cosmetic`,
-            lastModified: new Date(),
-            changeFrequency: "weekly",
-            priority: 0.85,
-        },
-        {
             url: `${BASE_URL}/products/skin-care`,
             lastModified: new Date(),
             changeFrequency: "weekly",
@@ -37,6 +31,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
         },
         {
             url: `${BASE_URL}/products/hair-care`,
+            lastModified: new Date(),
+            changeFrequency: "weekly",
+            priority: 0.85,
+        },
+        {
+            url: `${BASE_URL}/products/body-and-face-cleanser`,
+            lastModified: new Date(),
+            changeFrequency: "weekly",
+            priority: 0.85,
+        },
+        {
+            url: `${BASE_URL}/products/mens-grooming-products`,
+            lastModified: new Date(),
+            changeFrequency: "weekly",
+            priority: 0.85,
+        },
+        {
+            url: `${BASE_URL}/products/baby-care-products`,
             lastModified: new Date(),
             changeFrequency: "weekly",
             priority: 0.85,

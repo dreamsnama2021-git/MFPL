@@ -1,4 +1,5 @@
 import { getPublishedProducts, slugify } from "./utils";
+import { getCatalogueProductById } from "./catalogueData";
 
 export const ENQUIRY_CATEGORIES = [
   "Skincare",
@@ -226,6 +227,23 @@ export function resolveEnquirySelectionBySlug(slug: string): {
   const productSlug = match.slug || slugify(match.name);
   return {
     category: mapPublishedProductCategory(match.category, productSlug),
+    productName: match.name,
+  };
+}
+
+/**
+ * Resolves a stable catalogue product ID (from ?productId=<id>) to its
+ * enquiry category and exact product name for automatic pre-selection.
+ */
+export function resolveEnquirySelectionById(id: string): {
+  category: Exclude<EnquiryCategory, "Other / Custom Requirement">;
+  productName: string;
+} | null {
+  if (!id) return null;
+  const match = getCatalogueProductById(id.trim());
+  if (!match) return null;
+  return {
+    category: match.category,
     productName: match.name,
   };
 }

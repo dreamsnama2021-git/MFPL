@@ -12,8 +12,16 @@ import ProductsClient from "../ProductsClient";
 export const dynamicParams = false;
 
 /* ===================== CATEGORY CONSTANTS ===================== */
-const CATEGORY_SLUGS = ["cosmetic", "skin-care", "hair-care"] as const;
+const CATEGORY_SLUGS = [
+  "skin-care",
+  "hair-care",
+  "body-and-face-cleanser",
+  "mens-grooming-products",
+  "baby-care-products",
+] as const;
 type CategorySlug = (typeof CATEGORY_SLUGS)[number];
+
+const RETIRED_CATEGORY_SLUGS = new Set<string>(["cosmetic"]);
 
 function isCategory(slug: string): slug is CategorySlug {
   return (CATEGORY_SLUGS as readonly string[]).includes(slug);
@@ -23,11 +31,6 @@ const categoryMeta: Record<
   CategorySlug,
   { title: string; description: string }
 > = {
-  cosmetic: {
-    title: "Cosmetic Contract Manufacturing in India",
-    description:
-      "Looking for a private label cosmetics manufacturer in India? Medicosmo offers cosmetic product development and contract manufacturing for beauty brands.",
-  },
   "skin-care": {
     title: "Private Label Skincare Manufacturer in India",
     description:
@@ -38,6 +41,21 @@ const categoryMeta: Record<
     description:
       "Find private label hair care manufacturing in India with Medicosmo. Explore shampoos, conditioners, hair serums and masks for your brand.",
   },
+  "body-and-face-cleanser": {
+    title: "Private Label Body & Face Cleanser Manufacturer in India",
+    description:
+      "Explore face washes, cleansers, body washes, shower gels, scrubs, and masks for private label and contract manufacturing in India with Medicosmo.",
+  },
+  "mens-grooming-products": {
+    title: "Private Label Men's Grooming Manufacturer in India",
+    description:
+      "Partner with Medicosmo for private label men's grooming manufacturing in India, including shaving gels, shaving creams, beard care, and styling products.",
+  },
+  "baby-care-products": {
+    title: "Private Label Baby Care Manufacturer in India",
+    description:
+      "Explore private label baby care manufacturing in India with Medicosmo, including baby creams, lotions, shampoos, washes, and massage oils.",
+  },
 };
 
 /* ===================== PAGE PROPS ===================== */
@@ -47,8 +65,11 @@ interface PageProps {
 
 /* ===================== STATIC PARAMS ===================== */
 export async function generateStaticParams() {
-  // Include category slugs
-  const staticSlugs = new Set<string>(CATEGORY_SLUGS);
+  // Include category slugs and retired category slug (for permanent redirect)
+  const staticSlugs = new Set<string>([
+    ...CATEGORY_SLUGS,
+    ...RETIRED_CATEGORY_SLUGS,
+  ]);
 
   // Include all published product slugs and aliases
   const products = getPublishedProducts();
@@ -65,6 +86,13 @@ export async function generateStaticParams() {
 /* ===================== METADATA ===================== */
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
+
+  if (RETIRED_CATEGORY_SLUGS.has(slug)) {
+    return {
+      title: "Cosmetics, Skincare & Haircare Products",
+      alternates: { canonical: "/products" },
+    };
+  }
 
   // Category page metadata
   if (isCategory(slug)) {
@@ -118,6 +146,11 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 /* ===================== PAGE COMPONENT ===================== */
 export default async function ProductSlugPage({ params }: PageProps) {
   const { slug } = await params;
+
+  /* ---------- RETIRED CATEGORY REDIRECT ---------- */
+  if (RETIRED_CATEGORY_SLUGS.has(slug)) {
+    permanentRedirect("/products");
+  }
 
   /* ---------- CATEGORY ROUTE ---------- */
   if (isCategory(slug)) {

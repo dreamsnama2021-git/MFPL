@@ -9,6 +9,7 @@ import {
   EnquiryCategory,
   getCategoryForProductName,
   getEnquiryProductsByCategory,
+  resolveEnquirySelectionById,
   resolveEnquirySelectionBySlug,
 } from "../products/enquiryCategories";
 
@@ -25,6 +26,7 @@ export default function ContactPage() {
 function ContactPageContent() {
   const searchParams = useSearchParams();
   const productParam = searchParams.get("product");
+  const productIdParam = searchParams.get("productId");
 
   const productsByCategory = useMemo(() => getEnquiryProductsByCategory(), []);
 
@@ -41,10 +43,13 @@ function ContactPageContent() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Automatically pre-select category & product when arriving from a product detail page
+  // Automatically pre-select category & product when arriving from a product card or detail page
   useEffect(() => {
-    if (!productParam) return;
-    const resolved = resolveEnquirySelectionBySlug(productParam);
+    const resolved = productIdParam
+      ? resolveEnquirySelectionById(productIdParam)
+      : productParam
+        ? resolveEnquirySelectionBySlug(productParam)
+        : null;
     if (!resolved) return;
 
     setActiveCategory(resolved.category);
@@ -53,7 +58,7 @@ function ContactPageContent() {
         ? prev
         : [...prev, resolved.productName]
     );
-  }, [productParam]);
+  }, [productIdParam, productParam]);
 
   // Close searchable dropdown on outside click or Escape key
   useEffect(() => {
