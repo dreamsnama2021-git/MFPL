@@ -1161,3 +1161,35 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* =====================================================
+   ENQUIRY PRODUCT DROPDOWN SCROLLBAR
+===================================================== */
+.enquiry-dropdown-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #53945B #EDF5EE;
+}
+
+.enquiry-dropdown-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.enquiry-dropdown-scroll::-webkit-scrollbar-track {
+  background: #EDF5EE;
+  border-radius: 9999px;
+}
+
+.enquiry-dropdown-scroll::-webkit-scrollbar-thumb {
+  background: #53945B;
+  border-radius: 9999px;
+  border: 1px solid #EDF5EE;
+}
+
+.enquiry-dropdown-scroll::-webkit-scrollbar-thumb:hover {
+  background: #14542B;
+}

@@ -203,12 +203,14 @@ function ContactPageContent() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 lg:gap-16">
           {/* LEFT */}
           <div>
-            <h1 className="text-3xl sm:text-4xl md:text-5xl font-semibold mb-2 sm:mb-3">
-              Contact
+            <h1 className="text-3xl sm:text-4xl md:text-5xl font-semibold leading-tight text-[#14542B] mb-3 sm:mb-4">
+              Tell Us Your Requirements
             </h1>
-            <p className="ui-para text-[#242424]/70 max-w-sm mb-3 sm:mb-4 text-sm sm:text-base">
-              Our collaborative approach ensures expert guidance at every stage
-              of your brand journey.
+            <p className="ui-para text-[#242424]/75 max-w-md mb-4 sm:mb-5 text-sm sm:text-base leading-relaxed">
+              Share your product idea, formulation needs, and customization
+              preferences. Our team will review your requirements and get in
+              touch with a suitable solution, product suggestions, and a detailed
+              quote.
             </p>
             <div className="flex items-center gap-2 sm:gap-3 text-[#14542B]">
               <Heart
@@ -397,7 +399,7 @@ function ContactPageContent() {
                       </div>
 
                       {/* Scrollable checkbox options */}
-                      <div className="max-h-60 overflow-y-auto divide-y divide-[#14542B]/5">
+                      <div className="enquiry-dropdown-scroll max-h-60 divide-y divide-[#14542B]/5">
                         {filteredProducts.length === 0 ? (
                           <div className="px-4 py-4 text-sm text-center text-[#242424]/60">
                             No products found
@@ -510,7 +512,8 @@ function ContactPageContent() {
               <textarea
                 name="message"
                 rows={3}
-                className="form-textarea sm:min-h-[96px]"
+                placeholder="Tell us about your requirements (e.g. formulation, ingredients, packaging, target market, etc.)"
+                className="form-textarea sm:min-h-[96px] placeholder:text-[#242424]/45"
               />
             </div>
 
