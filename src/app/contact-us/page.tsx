@@ -377,6 +377,7 @@ function ContactPageContent() {
                       id="enquiry-products-listbox"
                       role="listbox"
                       aria-multiselectable="true"
+                      data-lenis-prevent
                       className="absolute left-0 right-0 z-50 mt-2 bg-white border border-[#53945B]/30 rounded-2xl shadow-xl overflow-hidden"
                     >
                       {/* Search input */}
