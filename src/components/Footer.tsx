@@ -95,18 +95,28 @@ export default function Footer() {
             <h3 className="font-semibold mb-5">Products</h3>
             <ul className="space-y-3 text-sm opacity-80">
               <li>
-                <Link href="/products/cosmetic" className="text-left">
-                  Cosmetics
+                <Link href="/products/skin-care" className="text-left">
+                  Skincare
                 </Link>
               </li>
               <li>
                 <Link href="/products/hair-care" className="text-left">
-                  Hair Care
+                  Haircare
                 </Link>
               </li>
               <li>
-                <Link href="/products/skin-care" className="text-left">
-                  Skin Care
+                <Link href="/products/body-and-face-cleanser" className="text-left">
+                  Body &amp; Face Cleanser
+                </Link>
+              </li>
+              <li>
+                <Link href="/products/mens-grooming-products" className="text-left">
+                  Men&apos;s Grooming
+                </Link>
+              </li>
+              <li>
+                <Link href="/products/baby-care-products" className="text-left">
+                  Baby Care
                 </Link>
               </li>
             </ul>

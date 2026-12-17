@@ -16,18 +16,6 @@ import {
 const MIN_QTY = 50;
 
 export default function ContactPage() {
-  return (
-    <Suspense fallback={null}>
-      <ContactPageContent />
-    </Suspense>
-  );
-}
-
-function ContactPageContent() {
-  const searchParams = useSearchParams();
-  const productParam = searchParams.get("product");
-  const productIdParam = searchParams.get("productId");
-
   const productsByCategory = useMemo(() => getEnquiryProductsByCategory(), []);
 
   const [loading, setLoading] = useState(false);
@@ -43,22 +31,17 @@ function ContactPageContent() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Automatically pre-select category & product when arriving from a product card or detail page
-  useEffect(() => {
-    const resolved = productIdParam
-      ? resolveEnquirySelectionById(productIdParam)
-      : productParam
-        ? resolveEnquirySelectionBySlug(productParam)
-        : null;
-    if (!resolved) return;
-
+  const handleResolvedPreselect = (resolved: {
+    category: Exclude<EnquiryCategory, "Other / Custom Requirement">;
+    productName: string;
+  }) => {
     setActiveCategory(resolved.category);
     setSelectedProducts((prev) =>
       prev.includes(resolved.productName)
         ? prev
         : [...prev, resolved.productName]
     );
-  }, [productIdParam, productParam]);
+  };
 
   // Close searchable dropdown on outside click or Escape key
   useEffect(() => {
@@ -204,6 +187,9 @@ function ContactPageContent() {
 
   return (
     <section className="relative py-6 sm:py-10 xl:py-24 flex justify-center px-4 sm:px-6 bg-gradient-to-br from-[#effaed] via-white to-[#f6fbf3]">
+      <Suspense fallback={null}>
+        <ProductPreselectWatcher onResolve={handleResolvedPreselect} />
+      </Suspense>
       <div className="relative z-10 w-full max-w-6xl border-2 border-[var(--clr-secondary)] bg-white/70 backdrop-blur-xl rounded-3xl shadow-xl p-5 sm:p-10 md:p-16">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-10 lg:gap-16">
           {/* LEFT */}
@@ -572,4 +558,31 @@ function Input({
       />
     </div>
   );
+}
+
+function ProductPreselectWatcher({
+  onResolve,
+}: {
+  onResolve: (resolved: {
+    category: Exclude<EnquiryCategory, "Other / Custom Requirement">;
+    productName: string;
+  }) => void;
+}) {
+  const searchParams = useSearchParams();
+  const productParam = searchParams.get("product");
+  const productIdParam = searchParams.get("productId");
+
+  useEffect(() => {
+    const resolved = productIdParam
+      ? resolveEnquirySelectionById(productIdParam)
+      : productParam
+        ? resolveEnquirySelectionBySlug(productParam)
+        : null;
+    if (!resolved) return;
+
+    onResolve(resolved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productIdParam, productParam]);
+
+  return null;
 }
