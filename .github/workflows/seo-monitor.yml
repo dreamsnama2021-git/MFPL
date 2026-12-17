@@ -575,3 +575,28 @@ jobs:
             gh issue comment "$EXISTING" \
               --body "$BODY"
           fi
+
+          
+      - name: Close resolved SEO issues
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TITLE="Automated SEO monitoring failure"
+
+          EXISTING=$(gh issue list \
+            --state open \
+            --search "$TITLE in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$TITLE\") | .number")
+
+          if [ -z "$EXISTING" ]; then
+            echo "No open SEO issues found."
+          else
+            for ISSUE in $EXISTING; do
+              gh issue close "$ISSUE" \
+                --reason completed \
+                --comment "SEO audit passed successfully with zero critical errors. Automatically closing this resolved issue."
+            done
+          fi
