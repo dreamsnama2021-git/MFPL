@@ -175,7 +175,7 @@ export const skinCareProducts: SkinCareProduct[] = [
     slug: "capsule-cream",
     category: "Skin Care",
     description: "",
-    img: "/1.jpg",
+    img: "/capsule-cream.jpg",
     aliases: [],
   },
 ];

@@ -23,7 +23,11 @@ export default function ProductCard({ product }: ProductCardProps) {
           <img
             src={product.img}
             alt={`${product.name} - Medicosmo Formulations`}
-            className="w-full h-full object-fill transition duration-500 group-hover:scale-105"
+            className={`w-full h-full ${
+              product.publishedSlug === "capsule-cream"
+                ? "object-contain"
+                : "object-fill"
+            } transition duration-500 group-hover:scale-105`}
           />
         ) : (
           <div className="w-full h-full bg-gradient-to-br from-[#EDF5EE] via-[#E4F0E6] to-[#DAEADA] flex flex-col items-center justify-center px-3 text-center">
