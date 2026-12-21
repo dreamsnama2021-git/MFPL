@@ -26,7 +26,10 @@ export const metadata: Metadata = {
   },
 
   verification: {
-    google: "tmNoiWJqP5IavKdi28v6O_QoTK-G7JDDI0bKLuhNNYI",
+    google: [
+      "tmNoiWJqP5IavKdi28v6O_QoTK-G7JDDI0bKLuhNNYI",
+      "OoMSupaTnopC9-pragL5_poDCKb96MKmW8EDzKRWyZA",
+    ],
   },
 
   title: {
