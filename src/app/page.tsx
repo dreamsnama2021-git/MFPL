@@ -6,6 +6,7 @@ import OurClients from "@/components/OurClients";
 import OurProducts from "@/components/OurProducts";
 
 import ConsultationSection from "@/components/Form";
+import OurBrands from "@/components/OurBrands";
 import OurServicesSection from "@/components/Services";
 import StatsTestimonialSection from "@/components/Stats";
 import AboutUs from "@/components/About-Us";
@@ -27,6 +28,7 @@ export default function Home() {
       <OurClients />
       {/* <StatsTestimonialSection /> */}
       <ConsultationSection />
+      <OurBrands />
       {/* <OurBlogs /> */}
     </div>
   );
